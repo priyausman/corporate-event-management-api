@@ -2,8 +2,16 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Integer, String, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import Base
 
@@ -27,3 +35,34 @@ class Event(Base):
     location: Mapped[str] = mapped_column(String(200), nullable=False)
     # Maximum number of attendees allowed
     max_capacity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    # All sign-ups for this event. Deleting the event deletes them too.
+    registrations: Mapped[list["Registration"]] = relationship(
+        back_populates="event", cascade="all, delete-orphan"
+    )
+
+
+class Registration(Base):
+    """One employee's sign-up for one event."""
+
+    __tablename__ = "registrations"
+    # The database itself refuses the same email twice for the same event
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id", "attendee_email", name="uq_event_attendee_email"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # Which event this sign-up belongs to
+    event_id: Mapped[int] = mapped_column(
+        ForeignKey("events.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    attendee_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    attendee_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Filled in automatically by the database when the row is created
+    registered_at: Mapped[datetime] = mapped_column(
+        DateTime, server_default=func.now(), nullable=False
+    )
+
+    event: Mapped["Event"] = relationship(back_populates="registrations")

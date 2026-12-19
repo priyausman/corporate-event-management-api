@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class EventBase(BaseModel):
@@ -46,3 +46,4 @@ class EventResponse(EventBase):
 
     # Lets Pydantic read data straight from a database model object
     model_config = ConfigDict(from_attributes=True)
+    
