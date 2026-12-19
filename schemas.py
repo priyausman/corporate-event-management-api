@@ -47,3 +47,39 @@ class EventResponse(EventBase):
     # Lets Pydantic read data straight from a database model object
     model_config = ConfigDict(from_attributes=True)
     
+
+class RegistrationCreate(BaseModel):
+    """Data required to register an attendee for an event."""
+
+    attendee_name: str = Field(
+        ..., min_length=1, max_length=100, examples=["Ayesha Khan"]
+    )
+    # EmailStr rejects anything that is not a valid email address
+    attendee_email: EmailStr = Field(..., examples=["ayesha@acme.com"])
+
+    @field_validator("attendee_name")
+    @classmethod
+    def name_must_not_be_blank(cls, value: str) -> str:
+        """Reject names that contain only spaces."""
+        value = value.strip()
+        if not value:
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("attendee_email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        """Store emails in lowercase so A@x.com and a@x.com match."""
+        return value.lower()
+
+
+class RegistrationResponse(BaseModel):
+    """Registration data returned by the API."""
+
+    id: int
+    event_id: int
+    attendee_name: str
+    attendee_email: str
+    registered_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
