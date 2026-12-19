@@ -4,7 +4,11 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from db import get_db
+import models  # noqa: F401  (importing it registers the tables)
+from db import Base, engine, get_db
+
+# Create any missing tables in the database when the app starts
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Corporate Event Management API",
