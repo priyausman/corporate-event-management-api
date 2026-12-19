@@ -19,6 +19,7 @@ app = FastAPI(
 )
 
 EVENT_NOT_FOUND = "Event not found"
+REGISTRATION_NOT_FOUND = "Registration not found"
 
 
 @app.get("/health", tags=["Health"])
@@ -28,6 +29,9 @@ def health_check(db: Session = Depends(get_db)):
     return {"status": "ok", "database": "connected"}
 
 
+# ---------------------------------------------------------------------------
+# Event endpoints
+# ---------------------------------------------------------------------------
 @app.post(
     "/events",
     response_model=schemas.EventResponse,
@@ -94,3 +98,70 @@ def delete_event(event_id: int, db: Session = Depends(get_db)):
     """Delete an event by its id."""
     if not services.delete_event(db, event_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=EVENT_NOT_FOUND)
+
+
+# ---------------------------------------------------------------------------
+# Registration endpoints
+# ---------------------------------------------------------------------------
+@app.post(
+    "/events/{event_id}/registrations",
+    response_model=schemas.RegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        404: {"description": EVENT_NOT_FOUND},
+        409: {"description": "Duplicate registration or event is full"},
+    },
+    tags=["Registrations"],
+    summary="Register for an event",
+)
+def register_for_event(
+    event_id: int,
+    reg_in: schemas.RegistrationCreate,
+    db: Session = Depends(get_db),
+):
+    """Register an attendee for an event.
+
+    Fails with 404 if the event does not exist, or 409 if the attendee is
+    already registered or the event has reached its capacity.
+    """
+    try:
+        return services.register_for_event(db, event_id, reg_in)
+    except services.EventNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=EVENT_NOT_FOUND)
+    except (
+        services.DuplicateRegistrationError,
+        services.EventFullError,
+    ) as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error))
+
+
+@app.get(
+    "/events/{event_id}/registrations",
+    response_model=list[schemas.RegistrationResponse],
+    responses={404: {"description": EVENT_NOT_FOUND}},
+    tags=["Registrations"],
+    summary="View all registrations for an event",
+)
+def list_event_registrations(event_id: int, db: Session = Depends(get_db)):
+    """Return everyone registered for the given event."""
+    try:
+        return services.get_event_registrations(db, event_id)
+    except services.EventNotFoundError:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=EVENT_NOT_FOUND)
+
+
+@app.delete(
+    "/registrations/{registration_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={404: {"description": REGISTRATION_NOT_FOUND}},
+    tags=["Registrations"],
+    summary="Cancel a registration",
+)
+def cancel_registration(registration_id: int, db: Session = Depends(get_db)):
+    """Cancel a registration by its id."""
+    try:
+        services.cancel_registration(db, registration_id)
+    except services.RegistrationNotFoundError:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, detail=REGISTRATION_NOT_FOUND
+        )
