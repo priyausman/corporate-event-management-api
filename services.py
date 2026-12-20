@@ -4,6 +4,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import auth
 import models
 import schemas
 
@@ -25,6 +26,10 @@ class DuplicateRegistrationError(Exception):
 
 class EventFullError(Exception):
     """Raised when an event has reached its maximum capacity."""
+
+
+class DuplicateEmailError(Exception):
+    """Raised when an account with this email already exists."""
 
 
 # ---------------------------------------------------------------------------
@@ -198,3 +203,45 @@ def cancel_registration(db: Session, registration_id: int) -> None:
 
     db.delete(registration)
     db.commit()
+
+
+# ---------------------------------------------------------------------------
+# User operations
+# ---------------------------------------------------------------------------
+def create_user(db: Session, user_in: schemas.UserCreate) -> models.User:
+    """Create a new user account with a hashed password.
+
+    Raises:
+        DuplicateEmailError: an account with this email already exists.
+    """
+    existing = db.scalar(
+        select(models.User).where(models.User.email == user_in.email)
+    )
+    if existing is not None:
+        raise DuplicateEmailError("An account with this email already exists")
+
+    user = models.User(
+        email=user_in.email,
+        hashed_password=auth.hash_password(user_in.password),
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # The unique constraint caught a duplicate we missed
+        db.rollback()
+        raise DuplicateEmailError("An account with this email already exists")
+    db.refresh(user)
+    return user
+
+
+def authenticate_user(
+    db: Session, email: str, password: str
+) -> models.User | None:
+    """Return the user if the email and password are correct, else None."""
+    user = db.scalar(
+        select(models.User).where(models.User.email == email.lower())
+    )
+    if user is None or not auth.verify_password(password, user.hashed_password):
+        return None
+    return user
