@@ -66,3 +66,17 @@ class Registration(Base):
     )
 
     event: Mapped["Event"] = relationship(back_populates="registrations")
+    
+
+class User(Base):
+    """A person who can log in and manage events."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    # unique=True: two accounts cannot share the same email
+    email: Mapped[str] = mapped_column(
+        String(255), unique=True, index=True, nullable=False
+    )
+    # Only the scrambled (hashed) password is stored, never the real one
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)

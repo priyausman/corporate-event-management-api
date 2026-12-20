@@ -1,9 +1,13 @@
 """Application entry point for the Corporate Event Management API."""
+
 from datetime import date
+
 from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+import auth
 import models  # noqa: F401  (importing it registers the tables)
 import schemas
 import services
@@ -20,6 +24,7 @@ app = FastAPI(
 
 EVENT_NOT_FOUND = "Event not found"
 REGISTRATION_NOT_FOUND = "Registration not found"
+NOT_AUTHENTICATED = "Missing or invalid access token"
 
 
 @app.get("/health", tags=["Health"])
@@ -30,14 +35,60 @@ def health_check(db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------------------
-# Event endpoints
+# Authentication endpoints
+# ---------------------------------------------------------------------------
+@app.post(
+    "/auth/register",
+    response_model=schemas.UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "An account with this email exists"}},
+    tags=["Authentication"],
+    summary="Create a user account",
+)
+def register_user(user_in: schemas.UserCreate, db: Session = Depends(get_db)):
+    """Create a new user account. The password is stored hashed."""
+    try:
+        return services.create_user(db, user_in)
+    except services.DuplicateEmailError as error:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error))
+
+
+@app.post(
+    "/auth/login",
+    response_model=schemas.Token,
+    responses={401: {"description": "Incorrect email or password"}},
+    tags=["Authentication"],
+    summary="Log in and receive an access token",
+)
+def login(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
+    """Log in with email and password to receive an access token.
+
+    The login form calls the email field "username", so type your email there.
+    """
+    user = services.authenticate_user(db, form_data.username, form_data.password)
+    if user is None:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return schemas.Token(access_token=auth.create_access_token(user.email))
+
+
+# ---------------------------------------------------------------------------
+# Event endpoints (create, update and delete require login)
 # ---------------------------------------------------------------------------
 @app.post(
     "/events",
     response_model=schemas.EventResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(auth.get_current_user)],
+    responses={401: {"description": NOT_AUTHENTICATED}},
     tags=["Events"],
-    summary="Create a new event",
+    summary="Create a new event (login required)",
 )
 def create_event(event_in: schemas.EventCreate, db: Session = Depends(get_db)):
     """Create a new event. Invalid data is rejected with a 422 error."""
@@ -87,9 +138,13 @@ def get_event(event_id: int, db: Session = Depends(get_db)):
 @app.put(
     "/events/{event_id}",
     response_model=schemas.EventResponse,
-    responses={404: {"description": EVENT_NOT_FOUND}},
+    dependencies=[Depends(auth.get_current_user)],
+    responses={
+        401: {"description": NOT_AUTHENTICATED},
+        404: {"description": EVENT_NOT_FOUND},
+    },
     tags=["Events"],
-    summary="Update an existing event",
+    summary="Update an existing event (login required)",
 )
 def update_event(
     event_id: int, event_in: schemas.EventUpdate, db: Session = Depends(get_db)
@@ -104,9 +159,13 @@ def update_event(
 @app.delete(
     "/events/{event_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={404: {"description": EVENT_NOT_FOUND}},
+    dependencies=[Depends(auth.get_current_user)],
+    responses={
+        401: {"description": NOT_AUTHENTICATED},
+        404: {"description": EVENT_NOT_FOUND},
+    },
     tags=["Events"],
-    summary="Delete an event",
+    summary="Delete an event (login required)",
 )
 def delete_event(event_id: int, db: Session = Depends(get_db)):
     """Delete an event by its id."""
