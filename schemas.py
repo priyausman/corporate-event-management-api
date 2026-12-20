@@ -83,3 +83,32 @@ class RegistrationResponse(BaseModel):
     registered_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+    
+
+class UserCreate(BaseModel):
+    """Data required to create a user account."""
+
+    email: EmailStr = Field(..., examples=["ayesha@acme.com"])
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, value: str) -> str:
+        """Store emails in lowercase so logins are not case sensitive."""
+        return value.lower()
+
+
+class UserResponse(BaseModel):
+    """User data returned by the API (never includes the password)."""
+
+    id: int
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Token(BaseModel):
+    """The access token returned after a successful login."""
+
+    access_token: str
+    token_type: str = "bearer"
