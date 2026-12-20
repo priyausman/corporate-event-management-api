@@ -1,6 +1,6 @@
 """Application entry point for the Corporate Event Management API."""
-
-from fastapi import Depends, FastAPI, HTTPException, status
+from datetime import date
+from fastapi import Depends, FastAPI, HTTPException, Query, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -50,9 +50,23 @@ def create_event(event_in: schemas.EventCreate, db: Session = Depends(get_db)):
     tags=["Events"],
     summary="Retrieve all events",
 )
-def list_events(db: Session = Depends(get_db)):
-    """Return every event, ordered by date."""
-    return services.get_events(db)
+def list_events(
+    skip: int = Query(0, ge=0, description="Number of events to skip"),
+    limit: int = Query(
+        10, ge=1, le=100, description="Maximum number of events to return"
+    ),
+    title: str | None = Query(
+        None, description="Only events whose title contains this text"
+    ),
+    event_date: date | None = Query(
+        None, alias="date", description="Only events on this date (YYYY-MM-DD)"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Return events ordered by date, with optional paging and filters."""
+    return services.get_events(
+        db, skip=skip, limit=limit, title=title, event_date=event_date
+    )
 
 
 @app.get(
