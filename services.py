@@ -1,5 +1,5 @@
 """Business logic and database operations for events and registrations."""
-
+from datetime import date, datetime, time, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -39,9 +39,41 @@ def create_event(db: Session, event_in: schemas.EventCreate) -> models.Event:
     return event
 
 
-def get_events(db: Session) -> list[models.Event]:
-    """Return all events, ordered by date."""
-    query = select(models.Event).order_by(models.Event.event_date)
+def get_events(
+    db: Session,
+    skip: int = 0,
+    limit: int = 10,
+    title: str | None = None,
+    event_date: date | None = None,
+) -> list[models.Event]:
+    """Return events ordered by date, with optional filters and paging.
+
+    Args:
+        skip: how many events to skip from the start (for paging).
+        limit: the maximum number of events to return.
+        title: only events whose title contains this text (any case).
+        event_date: only events happening on this calendar day.
+    """
+    query = select(models.Event)
+
+    if title:
+        # autoescape makes characters like % behave as plain text
+        query = query.where(
+            models.Event.title.icontains(title, autoescape=True)
+        )
+
+    if event_date:
+        # Events store date AND time, so match anything within that day
+        day_start = datetime.combine(event_date, time.min)
+        day_end = day_start + timedelta(days=1)
+        query = query.where(
+            models.Event.event_date >= day_start,
+            models.Event.event_date < day_end,
+        )
+
+    query = (
+        query.order_by(models.Event.event_date).offset(skip).limit(limit)
+    )
     return list(db.scalars(query).all())
 
 
